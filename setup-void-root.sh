@@ -1,28 +1,40 @@
 #!/bin/bash
 set -euo pipefail
 
-flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install -y io.github.flattool.Warehouse com.github.tchx84.Flatseal com.brave.Browser
-mkdir -p $HOME/.config/sway
-cp /etc/sway/config $HOME/.config/sway/config
-sed -i 's/^set \$menu wmenu-run/set $menu rofi -show combi/' $HOME/.config/sway/config
+xbps-fetch https://raw.githubusercontent.com/vociva/svc/refs/heads/main/install.sh -o install-svc.sh
+chmod +x install-svc.sh
+./install-svc.sh
 
-cat > $HOME/.bashrc << 'EOF'
-# If not running interactively, don't do anything
-[[ $- != *i* ]] && return
+xbps-install -y curl elogind dbus socklog-void sway flatpak foot yazi rofi micro xdg-desktop-portal grim slurp desktop-file-utils cups
 
-alias ls='ls --color=auto'
-PS1='[\u@\h \W]\$ '
-export PATH="$HOME/.local/bin:$HOME/.local/share/flatpak/exports/bin:/var/lib/flatpak/exports/bin:$PATH"
-EOF
+# yazi extras: previews (video, pdf, archives, json, images, svg), search/jump, icons, clipboard
+xbps-install -y ffmpeg6 poppler 7zip jq ImageMagick resvg fd ripgrep fzf zoxide nerd-fonts-symbols-ttf wl-clipboard file
 
-cat > $HOME/.bash_profile << 'EOF'
-[ -f $HOME/.bashrc ] && . $HOME/.bashrc
-#For the M1 Core this is correct. May vary for other chips
-export WLR_DRM_DEVICES=/dev/dri/card0
-if [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
-	dbus-run-session sway
-fi
-EOF
+# --- Code junk ---
+# Toolchains come from container/dev-packages.txt, the same list the
+# claude-sandbox image installs, so host and container stay in step.
+# .NET isn't packaged for Void, so setup-void-user.sh installs it per-user with
+# Microsoft's dotnet-install.sh. podman is host-only (runs the sandbox).
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+xbps-install -y podman $(sed 's/#.*//' "$SCRIPT_DIR/container/dev-packages.txt")
 
-source $HOME/.bash_profile
+# xdg-desktop-portal-void: Screenshot, FileChooser (yazi), AppChooser, Access, Print.
+# Static musl binaries from the latest release; install.sh verifies SHA256SUMS.
+# Pin a release with: bash install.sh --version vYYYY.MM.DD
+PORTAL_TMP=$(mktemp -d)
+xbps-fetch -o "$PORTAL_TMP/install.sh" \
+  https://github.com/vociva/xdg-desktop-portal-void/releases/latest/download/install.sh
+bash "$PORTAL_TMP/install.sh"
+rm -rf "$PORTAL_TMP"
+
+svc a dbus
+svc a elogind
+svc a socklog-unix
+svc a nanoklogd
+svc a cupsd
+
+echo "%wheel ALL=(ALL:ALL) ALL" | tee /etc/sudoers.d/10-wheel
+
+useradd -m -s /bin/bash jbrimley
+usermod -aG wheel,video,input,audio jbrimley
+passwd jbrimley

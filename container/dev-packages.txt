@@ -1,0 +1,8 @@
+# Dev toolchains, installed both on the host (setup-void-root.sh) and in the
+# claude-sandbox image (Containerfile), so the two stay in step.
+# One or more packages per line; '#' starts a comment.
+base-devel git github-cli
+python3 python3-pip uv
+nodejs-lts
+rust cargo rust-analyzer
+icu    # runtime lib .NET needs; .NET itself comes from dotnet-install.sh

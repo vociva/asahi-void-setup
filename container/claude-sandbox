@@ -1,0 +1,37 @@
+#!/bin/sh
+# Run Claude Code in the claude-sandbox container with the current directory
+# mounted at /workspace.
+#
+# Everything the sandbox keeps between sessions lives under one folder on the
+# host, mounted at the real paths inside the container:
+#
+#   $BASE/claude/                 -> /home/claude/.claude        (login, settings, sessions)
+#   $BASE/claude.json             -> /home/claude/.claude.json
+#   $BASE/cache/cargo-registry/   -> /home/claude/.cargo/registry
+#   $BASE/cache/cargo-git/        -> /home/claude/.cargo/git
+#   $BASE/cache/npm/              -> /home/claude/.npm
+#   $BASE/cache/uv/               -> /home/claude/.cache/uv
+#   $BASE/cache/nuget/            -> /home/claude/.nuget/packages
+#
+# Delete a cache folder to clear it; delete $BASE to reset the sandbox entirely.
+set -eu
+
+BASE="${CLAUDE_SANDBOX_HOME:-$HOME/.local/share/claude-sandbox}"
+
+mkdir -p "$BASE/claude" \
+         "$BASE/cache/cargo-registry" "$BASE/cache/cargo-git" \
+         "$BASE/cache/npm" "$BASE/cache/uv" "$BASE/cache/nuget"
+[ -f "$BASE/claude.json" ] || touch "$BASE/claude.json"
+
+exec podman run -it --rm \
+    --userns=keep-id \
+    -v "$(pwd):/workspace" \
+    -v "$BASE/claude:/home/claude/.claude" \
+    -v "$BASE/claude.json:/home/claude/.claude.json" \
+    -v "$BASE/cache/cargo-registry:/home/claude/.cargo/registry" \
+    -v "$BASE/cache/cargo-git:/home/claude/.cargo/git" \
+    -v "$BASE/cache/npm:/home/claude/.npm" \
+    -v "$BASE/cache/uv:/home/claude/.cache/uv" \
+    -v "$BASE/cache/nuget:/home/claude/.nuget/packages" \
+    -w /workspace \
+    claude-sandbox:latest
