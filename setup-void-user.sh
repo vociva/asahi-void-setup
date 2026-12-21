@@ -2,7 +2,7 @@
 set -euo pipefail
 
 flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak --user install -y --or-update io.github.flattool.Warehouse com.github.tchx84.Flatseal com.brave.Browser
+flatpak --user install -y --or-update io.github.flattool.Warehouse com.github.tchx84.Flatseal com.brave.Browser com.github.PintaProject.Pinta
 mkdir -p $HOME/.config/sway
 cp /etc/sway/config $HOME/.config/sway/config
 sed -i 's/^set \$menu wmenu-run/set $menu rofi -show combi/' $HOME/.config/sway/config
@@ -35,7 +35,12 @@ EOF
 cat >> $HOME/.config/sway/config << 'EOF'
 
 exec dbus-update-activation-environment WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP
+
+# Screenshot: select an area, annotate in satty, then save (Ctrl+S) or copy (Ctrl+C).
+# Esc in slurp cancels cleanly instead of opening an empty satty window.
+bindsym $mod+Shift+s exec g=$(slurp) && grim -g "$g" - | satty --filename - --output-filename ~/Pictures/Screenshots/%Y-%m-%d_%H-%M-%S.png --copy-command wl-copy --early-exit
 EOF
+mkdir -p $HOME/Pictures/Screenshots
 
 # --- xdg-desktop-portal-void (installed by setup-void-root.sh) ---
 # Write our config first; setup-user.sh keeps an existing config and only

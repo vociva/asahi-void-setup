@@ -11,6 +11,9 @@ xbps-install -y curl elogind dbus socklog-void mesa-dri sway flatpak foot yazi r
 # yazi extras: previews (video, pdf, archives, json, images, svg), search/jump, icons, clipboard
 xbps-install -y ffmpeg6 poppler 7zip jq ImageMagick resvg fd ripgrep fzf zoxide nerd-fonts-symbols-ttf wl-clipboard file
 
+# graphics: vector (inkscape), photos (darktable), screenshot markup (satty)
+xbps-install -y inkscape darktable satty
+
 # --- Code junk ---
 # Toolchains come from container/dev-packages.txt, the same list the
 # claude-sandbox image installs, so host and container stay in step.
@@ -27,6 +30,16 @@ xbps-fetch -o "$PORTAL_TMP/install.sh" \
   https://github.com/vociva/xdg-desktop-portal-void/releases/latest/download/install.sh
 bash "$PORTAL_TMP/install.sh"
 rm -rf "$PORTAL_TMP"
+
+# pkg: xbps wrapper that snapshots critical packages (kernel, boot, mesa, ...)
+# before a transaction changes them; `pkg rollback` restores one.
+# Runs after all xbps installs so the first snapshot is the known-good base.
+PKG_TMP=$(mktemp -d)
+xbps-fetch -o "$PKG_TMP/install.sh" \
+  https://github.com/vociva/pkg/releases/latest/download/install.sh
+bash "$PKG_TMP/install.sh"
+rm -rf "$PKG_TMP"
+/usr/local/bin/pkg snapshot
 
 svc a dbus
 svc a elogind
