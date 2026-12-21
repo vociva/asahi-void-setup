@@ -6,7 +6,7 @@ chmod +x install-svc.sh
 ./install-svc.sh
 
 # freerdp: use sdl3-freerdp3 (Wayland-native), not xfreerdp3 (X11 via Xwayland)
-xbps-install -y curl elogind dbus socklog-void mesa-dri sway flatpak foot yazi rofi micro xdg-desktop-portal grim slurp desktop-file-utils cups freerdp
+xbps-install -y curl elogind dbus socklog-void mesa-dri sway flatpak foot yazi rofi micro xdg-desktop-portal grim slurp desktop-file-utils cups freerdp pipewire wireplumber wiremix NetworkManager NetworkManager-openvpn
 
 # yazi extras: previews (video, pdf, archives, json, images, svg), search/jump, icons, clipboard
 xbps-install -y ffmpeg6 poppler 7zip jq ImageMagick resvg fd ripgrep fzf zoxide nerd-fonts-symbols-ttf wl-clipboard file
@@ -50,5 +50,16 @@ svc a cupsd
 echo "%wheel ALL=(ALL:ALL) ALL" | tee /etc/sudoers.d/10-wheel
 
 useradd -m -s /bin/bash jbrimley
-usermod -aG wheel,video,input,audio jbrimley
+usermod -aG wheel,video,input,audio,network jbrimley
 passwd jbrimley
+
+# --- Networking: hand over from the installer's dhcpcd + wpa_supplicant ---
+# Done last: the swap drops the connection the steps above download over.
+# NetworkManager drives wpa_supplicant itself (over D-Bus), so the package
+# stays but its service goes. The `network` group may manage connections
+# without sudo (NetworkManager's polkit rule). Re-add Wi-Fi with nmtui after
+# rebooting; VPNs (e.g. Proton WireGuard .conf) import with
+#   nmcli connection import type wireguard file proton.conf
+svc remove dhcpcd || true
+svc remove wpa_supplicant || true
+svc a NetworkManager

@@ -26,9 +26,17 @@ cat > $HOME/.bash_profile << 'EOF'
 #For the M1 Core this is correct. May vary for other chips
 #export WLR_DRM_DEVICES=/dev/dri/card0
 if [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
-	dbus-run-session sway
+	# PipeWire shares sway's D-Bus session and dies with it, so exiting and
+	# relaunching sway never leaves a stale instance holding the audio devices.
+	dbus-run-session sh -c 'pipewire & sway; kill $!'
 fi
 EOF
+
+# PipeWire launches wireplumber (session manager) and pipewire-pulse (for
+# PulseAudio apps such as Brave) as children, via these config links.
+mkdir -p $HOME/.config/pipewire/pipewire.conf.d
+ln -sf /usr/share/examples/wireplumber/10-wireplumber.conf $HOME/.config/pipewire/pipewire.conf.d/
+ln -sf /usr/share/examples/pipewire/20-pipewire-pulse.conf $HOME/.config/pipewire/pipewire.conf.d/
 
 # sway is started via dbus-run-session, so the session bus has no
 # WAYLAND_DISPLAY/SWAYSOCK; push them so D-Bus-activated services can see them.
