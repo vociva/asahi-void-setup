@@ -5,7 +5,8 @@ xbps-fetch https://raw.githubusercontent.com/vociva/svc/refs/heads/main/install.
 chmod +x install-svc.sh
 ./install-svc.sh
 
-xbps-install -y curl elogind dbus socklog-void sway flatpak foot yazi rofi micro xdg-desktop-portal grim slurp desktop-file-utils cups
+# freerdp: use sdl3-freerdp3 (Wayland-native), not xfreerdp3 (X11 via Xwayland)
+xbps-install -y curl elogind dbus socklog-void mesa-dri sway flatpak foot yazi rofi micro xdg-desktop-portal grim slurp desktop-file-utils cups freerdp
 
 # yazi extras: previews (video, pdf, archives, json, images, svg), search/jump, icons, clipboard
 xbps-install -y ffmpeg6 poppler 7zip jq ImageMagick resvg fd ripgrep fzf zoxide nerd-fonts-symbols-ttf wl-clipboard file
