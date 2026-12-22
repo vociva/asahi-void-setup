@@ -1,0 +1,118 @@
+# Every push to main cuts a date-versioned release: one tarball with all the
+# stage scripts, SHA256SUMS, and install.sh as a standalone asset. Put
+# [skip release] in the commit subject to push without releasing.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Two pushes in quick succession must not race for the same tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Work out the date version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Via env, never interpolated into the script: a commit message is
+          # untrusted input and `${{ }}` inside run: is a script injection.
+          SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+
+          subject="$(printf '%s' "${SUBJECT:-}" | head -n1)"
+          case "$subject" in
+            *"[skip release]"*)
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "Subject carries [skip release], not releasing"
+              exit 0 ;;
+          esac
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          date="$(TZ=America/Denver date +%Y.%m.%d)"
+
+          # Second and later releases on the same day get .2, .3, ...
+          n="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+                 --jq '.[].tag_name' 2>/dev/null \
+               | grep -cE "^v${date}(\.[0-9]+)?$" || true)"
+          if [ "${n:-0}" -eq 0 ]; then
+            version="$date"
+          else
+            version="$date.$((n + 1))"
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version"    >> "$GITHUB_OUTPUT"
+          echo "Releasing v$version"
+
+      # The scripts run as root on a fresh machine: refuse to release one that
+      # doesn't even parse, or that shellcheck finds a real error in.
+      - name: Check the scripts
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          scripts="dist/install.sh install-via-xbps.sh setup-void-root.sh setup-void-user.sh container/claude-sandbox"
+          for s in $scripts; do bash -n "$s"; done
+          shellcheck --severity=error $scripts
+
+      - name: Stage the tarball
+        if: steps.v.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          set -euo pipefail
+          dir="asahi-void-setup-$VERSION"
+          mkdir -p "$dir"
+          cp install-via-xbps.sh setup-void-root.sh setup-void-user.sh "$dir/"
+          cp -r container "$dir/"
+          [ ! -f README.md ] || cp README.md "$dir/"
+          cp dist/install.sh "$dir/install.sh"
+          chmod +x "$dir"/*.sh "$dir/container/claude-sandbox"
+          printf '%s\n' "$VERSION" > "$dir/VERSION"
+
+          mkdir -p release
+          tar --owner=0 --group=0 -czf release/asahi-void-setup.tar.gz "$dir"
+          cp dist/install.sh release/install.sh
+          (cd release && sha256sum asahi-void-setup.tar.gz > SHA256SUMS && ls -l && cat SHA256SUMS)
+
+      - name: Publish
+        if: steps.v.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          set -euo pipefail
+          {
+            echo 'Void Linux on Apple silicon (Asahi), set up in three stages.'
+            echo
+            echo '## Install'
+            echo
+            echo '```sh'
+            echo "xbps-fetch -o install.sh https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh"
+            echo "bash install.sh disk   --version $TAG   # live image, as root"
+            echo "bash install.sh system --version $TAG   # first boot, as root"
+            echo "bash install.sh user   --version $TAG   # after reboot, as you"
+            echo '```'
+            echo
+            echo 'Each stage downloads the tarball, verifies it against SHA256SUMS and'
+            echo 'runs that stage. `bash install.sh fetch` only unpacks it, to read first.'
+          } > notes.md
+
+          gh release create "$TAG" \
+            --title "$VERSION" \
+            --notes-file notes.md \
+            --generate-notes \
+            --target "$GITHUB_SHA" \
+            release/*
