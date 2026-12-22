@@ -62,7 +62,7 @@ jobs:
         if: steps.v.outputs.skip != 'true'
         run: |
           set -euo pipefail
-          scripts="dist/install.sh install-via-xbps.sh setup-void-root.sh setup-void-user.sh container/claude-sandbox"
+          scripts="dist/install.sh install-via-xbps.sh setup-void-root.sh setup-void-user.sh container/claude-sandbox sv/*/run"
           for s in $scripts; do bash -n "$s"; done
           shellcheck --severity=error $scripts
 
@@ -75,10 +75,10 @@ jobs:
           dir="asahi-void-setup-$VERSION"
           mkdir -p "$dir"
           cp install-via-xbps.sh setup-void-root.sh setup-void-user.sh "$dir/"
-          cp -r container "$dir/"
+          cp -r container sv "$dir/"
           [ ! -f README.md ] || cp README.md "$dir/"
           cp dist/install.sh "$dir/install.sh"
-          chmod +x "$dir"/*.sh "$dir/container/claude-sandbox"
+          chmod +x "$dir"/*.sh "$dir/container/claude-sandbox" "$dir"/sv/*/run
           printf '%s\n' "$VERSION" > "$dir/VERSION"
 
           mkdir -p release

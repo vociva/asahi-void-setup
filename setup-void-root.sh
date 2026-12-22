@@ -75,3 +75,10 @@ passwd jbrimley
 svc remove dhcpcd || true
 svc remove wpa_supplicant || true
 svc a NetworkManager
+
+# net-coldplug: udev can lose the Wi-Fi interface's event if it appears during
+# the handoff from stage 1's udevd to the supervised one; NetworkManager then
+# leaves it unmanaged. This checks at each boot and replays the event if needed.
+install -Dm755 "$SCRIPT_DIR/sv/net-coldplug/run" /etc/sv/net-coldplug/run
+ln -sfn /run/runit/supervise.net-coldplug /etc/sv/net-coldplug/supervise
+svc a net-coldplug

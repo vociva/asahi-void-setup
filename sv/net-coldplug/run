@@ -1,0 +1,72 @@
+#!/bin/sh
+# Replay udev events for wifi if its uevent was lost in the
+# stage 1 -> supervised udevd handoff.
+exec 2>&1
+
+TRIES=3
+WAIT=10
+NOT_INIT=71    # NM: "link is not initialized by udev"
+
+log() { p=$1; shift; logger -t net-coldplug -p "daemon.$p" "$*"; }
+
+wait_for() {   # wait_for SECONDS COMMAND
+    n=$1; shift
+    until "$@"; do
+        n=$((n - 1))
+        [ "$n" -le 0 ] && return 1
+        sleep 1
+    done
+}
+
+# Look the name up every time, as udev may rename the interface
+find_wifi() {
+    for d in /sys/class/net/*/phy80211; do
+        [ -e "$d" ] || continue
+        d=${d%/phy80211}
+        IF=${d##*/}
+        return 0
+    done
+    IF=
+    return 1
+}
+
+nm_get() { LC_ALL=C nmcli -g "$1" device show "$IF" 2>/dev/null; }
+nm_up()  { [ "$(LC_ALL=C nmcli -t -f RUNNING general 2>/dev/null)" = running ]; }
+
+managed() {
+    STATE=; REASON=
+    find_wifi || return 1
+    STATE=$(nm_get GENERAL.STATE)
+    REASON=$(nm_get GENERAL.REASON)
+    s=${STATE%% *}
+    [ "${s:-0}" -ge 20 ]
+}
+
+give_up() {
+    log crit "!!!!!!!! WIFI IS BROKEN: $* !!!!!!!!"
+    log crit "if=${IF:-none} state=${STATE:-none} reason=${REASON:-none}"
+    [ -n "$IF" ] && udevadm info "/sys/class/net/$IF" |
+        while read -r line; do [ -n "$line" ] && log crit "$line"; done
+    log crit "Not retrying. Run: sv up net-coldplug"
+    exec sv down .    # stay down, so sv status shows the failure
+}
+
+sv check udevd >/dev/null || exit 1
+wait_for 30 nm_up     || give_up "NetworkManager not running after 30s"
+wait_for 30 find_wifi || give_up "no wifi interface after 30s"
+
+try=0
+wait_for 5 managed
+until managed; do
+    [ "${REASON%% *}" = "$NOT_INIT" ] ||
+        give_up "not managed, but not the udev problem"
+    [ "$try" -ge "$TRIES" ] && give_up "still unmanaged after $try attempts"
+    try=$((try + 1))
+    log warning "$IF not initialized by udev, attempt $try/$TRIES"
+    udevadm trigger --action=add --subsystem-match=net --sysname-match="$IF"
+    udevadm settle --timeout=10
+    wait_for "$WAIT" managed
+done
+
+log notice "OK: $IF is $STATE after $try attempt(s)"
+exec chpst -b net-coldplug pause

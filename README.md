@@ -42,6 +42,13 @@ and creates the user. Last of all it hands networking from
 dhcpcd/wpa_supplicant to NetworkManager, so Wi-Fi is set up again with
 `nmtui`.
 
+It also installs the `net-coldplug` service (`sv/net-coldplug/run`), a
+workaround for a boot race: if `wlan0` appears while udev is being handed from
+runit's stage 1 to the supervised `udevd`, its event is lost and NetworkManager
+never manages it. The service checks at each boot and replays the event if
+needed. It logs to syslog as `net-coldplug`; if it can't fix the problem it
+stays down, so `sv status net-coldplug` shows the failure.
+
 **user** (`setup-void-user.sh`). Installs the Flatpaks (Brave, Pinta,
 Flatseal, Warehouse) and writes the shell, Sway, PipeWire, mako and portal
 config. It installs the .NET LTS SDK into `~/.dotnet`, then builds the
