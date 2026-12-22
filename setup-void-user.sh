@@ -44,11 +44,22 @@ cat >> $HOME/.config/sway/config << 'EOF'
 
 exec dbus-update-activation-environment WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP
 
+# Notifications (config in ~/.config/mako/config)
+exec mako
+
 # Screenshot: select an area, annotate in satty, then save (Ctrl+S) or copy (Ctrl+C).
 # Esc in slurp cancels cleanly instead of opening an empty satty window.
 bindsym $mod+Shift+s exec g=$(slurp) && grim -g "$g" - | satty --filename - --output-filename ~/Pictures/Screenshots/%Y-%m-%d_%H-%M-%S.png --copy-command wl-copy --early-exit
 EOF
 mkdir -p $HOME/Pictures/Screenshots
+
+# mako: every notification disappears after 1 second, whatever the app or
+# urgency asks for -- no mouse trip to dismiss; anything important is in logs.
+mkdir -p $HOME/.config/mako
+cat > $HOME/.config/mako/config << 'EOF'
+default-timeout=1000
+ignore-timeout=1
+EOF
 
 # --- xdg-desktop-portal-void (installed by setup-void-root.sh) ---
 # Write our config first; setup-user.sh keeps an existing config and only

@@ -1,12 +1,18 @@
 #!/bin/bash
 set -euo pipefail
 
+# Sync and bring the fresh install fully up to date before adding anything:
+# xbps refuses other work until it is current itself, and installing onto
+# stale packages invites partial-upgrade breakage.
+xbps-install -Syu xbps
+xbps-install -Syu
+
 xbps-fetch https://raw.githubusercontent.com/vociva/svc/refs/heads/main/install.sh -o install-svc.sh
 chmod +x install-svc.sh
 ./install-svc.sh
 
 # freerdp: use sdl3-freerdp3 (Wayland-native), not xfreerdp3 (X11 via Xwayland)
-xbps-install -y curl elogind dbus socklog-void mesa-dri sway flatpak foot yazi rofi micro xdg-desktop-portal grim slurp desktop-file-utils cups freerdp pipewire wireplumber wiremix NetworkManager NetworkManager-openvpn
+xbps-install -y curl elogind dbus socklog-void mesa-dri sway flatpak foot yazi rofi micro xdg-desktop-portal grim slurp desktop-file-utils cups cups-filters chrony btop freerdp pipewire wireplumber rtkit wiremix mako libnotify NetworkManager NetworkManager-openvpn
 
 # yazi extras: previews (video, pdf, archives, json, images, svg), search/jump, icons, clipboard
 xbps-install -y ffmpeg6 poppler 7zip jq ImageMagick resvg fd ripgrep fzf zoxide nerd-fonts-symbols-ttf wl-clipboard file
@@ -46,11 +52,17 @@ svc a elogind
 svc a socklog-unix
 svc a nanoklogd
 svc a cupsd
+svc a chronyd   # Void runs no time sync by default
+# Without speakersafetyd the kernel keeps the built-in speaker muted.
+svc a speakersafetyd
 
 echo "%wheel ALL=(ALL:ALL) ALL" | tee /etc/sudoers.d/10-wheel
 
 useradd -m -s /bin/bash jbrimley
 usermod -aG wheel,video,input,audio,network jbrimley
+# Rootless podman (claude-sandbox) needs subordinate uid/gid ranges.
+grep -q '^jbrimley:' /etc/subuid 2>/dev/null || usermod --add-subuids 100000-165535 jbrimley
+grep -q '^jbrimley:' /etc/subgid 2>/dev/null || usermod --add-subgids 100000-165535 jbrimley
 passwd jbrimley
 
 # --- Networking: hand over from the installer's dhcpcd + wpa_supplicant ---
